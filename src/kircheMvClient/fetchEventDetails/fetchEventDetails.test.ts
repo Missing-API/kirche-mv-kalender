@@ -1,6 +1,5 @@
 import axios from "axios";
 import { fetchEventDetails } from "./fetchEventDetails";
-import { enrichEventsWithDetails } from "./enrichEventsWithDetails";
 
 jest.mock("axios");
 const mockedAxios = axios as jest.Mocked<typeof axios>;
@@ -116,27 +115,12 @@ Ev. Kirchengemeinde Kartlow-Völschow
     expect(result.description).toBe("This is actual content.\n\nMore content here.");
   });
 
-  test("should return empty object on network error", async () => {
+  test("leaves errors to the caller", async () => {
     mockedAxios.get.mockRejectedValueOnce(new Error("Network error"));
-
-    const result = await fetchEventDetails(
-      "https://www.kirche-mv.de/veranstaltung/error"
-    );
-
-    expect(result).toEqual({});
-  });
-
-  test("should handle timeout errors gracefully", async () => {
-    mockedAxios.get.mockRejectedValueOnce({
-      isAxiosError: true,
-      message: "timeout of 20000ms exceeded",
-    });
-
-    const result = await fetchEventDetails(
-      "https://www.kirche-mv.de/veranstaltung/timeout"
-    );
-
-    expect(result).toEqual({});
+    await expect(
+      fetchEventDetails("https://www.kirche-mv.de/veranstaltung/error")
+    ).rejects.toThrow("Network error");
+    expect(mockedAxios.get).toHaveBeenCalledTimes(1);
   });
 
   test("should make absolute URLs from relative paths", async () => {
@@ -156,84 +140,5 @@ Ev. Kirchengemeinde Kartlow-Völschow
     expect(result.attachmentUrl).toBe(
       "https://www.kirche-mv.de/fileadmin/document.pdf"
     );
-  });
-});
-
-describe("enrichEventsWithDetails", () => {
-  afterEach(() => {
-    jest.clearAllMocks();
-  });
-
-  test("should enrich multiple events in parallel with throttling", async () => {
-    const events = [
-      { uid: "event1", url: "https://www.kirche-mv.de/veranstaltung/1" },
-      { uid: "event2", url: "https://www.kirche-mv.de/veranstaltung/2" },
-      { uid: "event3", url: "https://www.kirche-mv.de/veranstaltung/3" },
-    ];
-
-    mockedAxios.get
-      .mockResolvedValueOnce({
-        data: '<div class="eventbox"><p>Event 1 description</p></div>',
-      })
-      .mockResolvedValueOnce({
-        data: '<div class="eventbox"><p>Event 2 description</p></div>',
-      })
-      .mockResolvedValueOnce({
-        data: '<div class="eventbox"><p>Event 3 description</p></div>',
-      });
-
-    const result = await enrichEventsWithDetails(events, 5, 100);
-
-    expect(result.size).toBe(3);
-    expect(result.get("event1")?.description).toBe("Event 1 description");
-    expect(result.get("event2")?.description).toBe("Event 2 description");
-    expect(result.get("event3")?.description).toBe("Event 3 description");
-  });
-
-  test("should continue enrichment even if some events fail", async () => {
-    const events = [
-      { uid: "event1", url: "https://www.kirche-mv.de/veranstaltung/1" },
-      { uid: "event2", url: "https://www.kirche-mv.de/veranstaltung/2" },
-      { uid: "event3", url: "https://www.kirche-mv.de/veranstaltung/3" },
-    ];
-
-    mockedAxios.get
-      .mockResolvedValueOnce({
-        data: '<div class="eventbox"><p>Event 1 description</p></div>',
-      })
-      .mockRejectedValueOnce(new Error("Network error"))
-      .mockResolvedValueOnce({
-        data: '<div class="eventbox"><p>Event 3 description</p></div>',
-      });
-
-    const result = await enrichEventsWithDetails(events, 5, 100);
-
-    expect(result.size).toBe(3);
-    expect(result.get("event1")?.description).toBe("Event 1 description");
-    expect(result.get("event2")).toEqual({}); // Failed event returns empty object
-    expect(result.get("event3")?.description).toBe("Event 3 description");
-  });
-
-  test("should process events in batches", async () => {
-    const events = Array.from({ length: 12 }, (_, i) => ({
-      uid: `event${i + 1}`,
-      url: `https://www.kirche-mv.de/veranstaltung/${i + 1}`,
-    }));
-
-    // Mock all 12 requests
-    for (let i = 0; i < 12; i++) {
-      mockedAxios.get.mockResolvedValueOnce({
-        data: `<div class="eventbox"><p>Event ${i + 1} description</p></div>`,
-      });
-    }
-
-    const startTime = Date.now();
-    const result = await enrichEventsWithDetails(events, 5, 100);
-    const endTime = Date.now();
-
-    expect(result.size).toBe(12);
-    // With 12 events, 5 max concurrent, and 100ms delay, we expect at least 2 delays (200ms)
-    // But we're lenient here because of test execution variance
-    expect(endTime - startTime).toBeGreaterThanOrEqual(100);
   });
 });

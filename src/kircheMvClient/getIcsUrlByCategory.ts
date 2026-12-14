@@ -1,28 +1,7 @@
 import axios from "axios";
-import { setupCache, buildMemoryStorage, AxiosCacheInstance } from "axios-cache-interceptor";
 import { organizerBaseUrl } from "../constants";
 import { USER_AGENT } from "./requestIdentity";
 const cheerio = require("cheerio");
-
-const ONE_DAY = 24 * 60 * 60 * 1000;
-const TEN_MINUTES = 10 * 60 * 1000;
-
-const globalForAxios = global as unknown as { axiosEventPageClient: AxiosCacheInstance | undefined };
-
-if (!globalForAxios.axiosEventPageClient) {
-  console.log("Initializing global axiosEventPageClient");
-  globalForAxios.axiosEventPageClient = setupCache(axios.create(), {
-    storage: buildMemoryStorage(),
-    ttl: ONE_DAY,
-    staleIfError: TEN_MINUTES,
-    cachePredicate: {
-      statusCheck: (status) => status === 200,
-    },
-    headerInterpreter: () => ONE_DAY,
-  });
-}
-
-const axiosEventPageClient = globalForAxios.axiosEventPageClient;
 
 export const getIcsUrlByCategory = async (
   categoryId: number
@@ -61,7 +40,7 @@ export const getIcsUrlByCategory = async (
 
   console.debug("event page url: " + eventPageUrl.toString());
   // query kirche-mv.de, errors are handled by the caller
-  const { data } = await axiosEventPageClient.get<any>(
+  const { data } = await axios.get<any>(
     eventPageUrl.toString(),
     { headers: { "User-Agent": USER_AGENT }, timeout: 20000 }
   );

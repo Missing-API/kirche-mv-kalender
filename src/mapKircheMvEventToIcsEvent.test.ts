@@ -46,3 +46,31 @@ describe("keeps the UTC times of kirche-mv.de", () => {
     expect(value).toContain("DTEND:20261214T153000Z");
   });
 });
+
+describe("description", () => {
+  const event = (extra: object): any => ({
+    uid: "1",
+    location: "Musterkirche",
+    summary: "Testkonzert",
+    start: new Date("2026-12-14T14:00:00Z"),
+    end: new Date("2026-12-14T15:00:00Z"),
+    url: "https://www.kirche-mv.de/veranstaltung/1",
+    ...extra,
+  });
+  const text = (extra: object) =>
+    mapKircheMvEventToIcsEvent(event(extra), Categories[0]).description;
+
+  test("uses the text of the export", () => {
+    expect(text({ description: "Eintritt frei" })).toContain("Eintritt frei");
+  });
+
+  test("prefers the detail page", () => {
+    const result = text({ description: "kurz", detailedDescription: "lang" });
+    expect(result).toContain("lang");
+    expect(result).not.toContain("kurz");
+  });
+
+  test("falls back to the title", () => {
+    expect(text({ description: "" })).toContain("Testkonzert");
+  });
+});

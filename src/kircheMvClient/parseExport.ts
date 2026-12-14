@@ -1,39 +1,7 @@
-import axios from "axios";
-import { setupCache, buildMemoryStorage, AxiosCacheInstance } from "axios-cache-interceptor";
 import ical from "node-ical";
-import { USER_AGENT } from "./requestIdentity";
 
-const ONE_DAY = 24 * 60 * 60 * 1000;
-const TEN_MINUTES = 10 * 60 * 1000;
-
-const globalForAxios = global as unknown as { axiosIcsClient: AxiosCacheInstance | undefined };
-
-if (!globalForAxios.axiosIcsClient) {
-  console.log("Initializing global axiosIcsClient");
-  globalForAxios.axiosIcsClient = setupCache(axios.create(), {
-    storage: buildMemoryStorage(),
-    ttl: ONE_DAY,
-    staleIfError: TEN_MINUTES,
-    cachePredicate: {
-      statusCheck: (status) => status === 200,
-    },
-    headerInterpreter: () => ONE_DAY,
-  });
-}
-
-const axiosIcsClient = globalForAxios.axiosIcsClient;
-
-export const getEventsFromIcsUrl = async (
-  icsUrl: string
-): Promise<object[] | any> => {
-  // query kirche-mv.de, errors are handled by the caller
-  const response = await axiosIcsClient.get<any>(icsUrl.toString(), {
-    headers: { "User-Agent": USER_AGENT },
-    timeout: 60000,
-  });
-
-  const data = response.data;
-
+/** Repairs the export of kirche-mv.de and returns its events. */
+export const parseExport = (data: string): any[] => {
   var dataLines: string[] = data.split("\n");
   var newDataLines: string[] = [];
 

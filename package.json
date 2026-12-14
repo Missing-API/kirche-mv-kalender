@@ -17,8 +17,8 @@
   "dependencies": {
     "@schafevormfenster/data-text-mapper": "^0.1.0",
     "@types/jest": "^27.5.1",
+    "@vercel/functions": "^4.0.0",
     "axios": "^1.13.2",
-    "axios-cache-interceptor": "^1.8.3",
     "cheerio": "^1.0.0-rc.11",
     "ics": "^2.35.0",
     "next": "12.1.6",

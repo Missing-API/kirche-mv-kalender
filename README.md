@@ -81,7 +81,23 @@ Alle Abrufe bei kirche-mv.de tragen dieselbe ehrliche Kennung, definiert in `src
 
 Der Betreiber soll uns erkennen, ansprechen, freigeben oder sperren können. Die Kennung wird nicht geändert, um eine Sperre zu umgehen.
 
-Ein Feed-Abruf löst höchstens zwei Anfragen aus: Veranstaltungsseite (enthält den aktuellen Export-Link) und ICS-Export. Beim ersten Fehler bricht die Middleware mit Status 502 ab. Detailseiten (eine Anfrage je Termin) sind abgeschaltet und werden nur mit `FETCH_EVENT_DETAILS=true` geladen, wenn der Betreiber zugestimmt hat.
+### Sparsamkeit
+
+Alle Grenzen stehen in `LIMITS` (`src/kircheMvClient/store.ts`), die Tests in `requestLimits.test.ts` zählen die Anfragen.
+
+| Was | Grenze |
+| --- | --- |
+| Export je Kategorie | höchstens 2 Anfragen in 24 Stunden (Veranstaltungsseite mit aktuellem Export-Link, dann der Export) |
+| Detailseiten | je Termin eine Anfrage, frühestens nach 7 Tagen erneut; höchstens 5 je Feed-Aufruf und 20 am Tag, nacheinander mit 3 Sekunden Pause, neue Termine zuerst |
+| Nach einem Fehler | 6 Stunden keine Anfrage, für keine Kategorie |
+
+Antwortet kirche-mv.de nicht, wird der letzte Export bis zu 7 Tage weiterverwendet, danach antwortet die Middleware mit Status 502.
+
+Die Ergebnisse liegen im Vercel Runtime Cache. Er gilt für alle Instanzen und überlebt Deployments, kann Einträge aber vorzeitig verdrängen.
+
+Detailseiten (Bilder, Anhänge) sind abgeschaltet und werden nur mit `FETCH_EVENT_DETAILS=true` geladen, wenn der Betreiber zugestimmt hat. Beschreibungen kommen aus dem Export.
+
+**Nie gegen die echte Website testen**, sondern immer mit simulierten Antworten.
 
 ## Uhrzeiten
 

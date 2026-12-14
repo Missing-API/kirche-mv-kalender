@@ -27,9 +27,12 @@ export const mapKircheMvEventToIcsEvent = (
   // build rich description with enriched data
   let descriptionText = fixMissingSpaces(cleanString(cleanSpaces(input.summary)));
   
-  // Add detailed description if available
+  // Prefer the text of the detail page, then the one of the export
+  const exportDescription = cleanString(cleanSpaces(input.description || ""));
   if (input.detailedDescription) {
     descriptionText = input.detailedDescription;
+  } else if (exportDescription) {
+    descriptionText = exportDescription;
   }
   
   const textWithData: TextWithData = {
