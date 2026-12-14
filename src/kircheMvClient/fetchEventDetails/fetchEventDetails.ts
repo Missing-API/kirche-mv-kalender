@@ -2,6 +2,7 @@ import axios from "axios";
 import { setupCache, buildMemoryStorage, AxiosCacheInstance } from "axios-cache-interceptor";
 import * as cheerio from "cheerio";
 import { EventDetails } from "./types";
+import { USER_AGENT } from "../requestIdentity";
 
 const ONE_WEEK = 7 * 24 * 60 * 60 * 1000;
 const TEN_MINUTES = 10 * 60 * 1000;
@@ -40,7 +41,7 @@ export const fetchEventDetails = async (
       timeout,
       signal: controller.signal,
       headers: {
-        "User-Agent": "kirche-mv-kalender-middleware/1.0",
+        "User-Agent": USER_AGENT,
       },
     });
 

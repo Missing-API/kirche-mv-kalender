@@ -3,10 +3,10 @@ import { Categories, ICategory } from "../../src/categories";
 import { TIcsEvent, TIcsEventWrite } from "../../src/event";
 import { getEventsFromIcsUrl } from "../../src/kircheMvClient/getEventsFromIcsUrl";
 import { getIcsUrlByCategory } from "../../src/kircheMvClient/getIcsUrlByCategory";
-import { enrichEventsWithDetails } from "../../src/kircheMvClient/fetchEventDetails";
+import { addEventDetails } from "../../src/kircheMvClient/fetchEventDetails/addEventDetails";
+import { describeRequestError } from "../../src/kircheMvClient/describeRequestError";
 import { mapKircheMvEventToIcsEvent } from "../../src/mapKircheMvEventToIcsEvent";
 import { VTIMEZONE } from "../../src/constants";
-import { fixIcsDate } from "../../src/utils/fixIcsDate";
 const ics = require("ics");
 
 /**
@@ -59,6 +59,7 @@ export default async function handler(
       status: 400,
       message: "Bad request. Please use a proper category ics filename.",
     });
+    return;
   }
 
   // check for valid slug
@@ -68,6 +69,7 @@ export default async function handler(
       status: 404,
       message: "Given category ics filename does not exist.",
     });
+    return;
   }
 
   console.debug(`incoming category slug: ${categorySlug}`);
@@ -82,38 +84,33 @@ export default async function handler(
     console.debug(`use external category id: ${currentCategory.externalId}`);
   }
 
-  // fetch html from kirche-mv.de
-  const icsUrl: string = await getIcsUrlByCategory(currentCategory.externalId);
-  if (!icsUrl) {
-    console.error(
-      `no ics url found for category: ${currentCategory.externalId}`
+  // Two requests per feed: the event page (it holds the current export link)
+  // and the export itself. Stop after the first failure and never answer with
+  // an empty calendar, subscribers would drop all their events.
+  let events: any[];
+  try {
+    const icsUrl: string = await getIcsUrlByCategory(
+      currentCategory.externalId
     );
+    events = await getEventsFromIcsUrl(icsUrl);
+    if (events.length === 0) throw new Error("export contains no events");
+  } catch (error) {
+    const reason: string = describeRequestError(error);
+    console.error(`kirche-mv.de not available: ${reason}`);
+    res.setHeader("Cache-Control", "no-store");
+    res.status(502).json({
+      status: 502,
+      message: `kirche-mv.de not available: ${reason}`,
+    });
+    return;
   }
 
-  // fetch events from kirche-mv.de
-  const events: any[] = await getEventsFromIcsUrl(icsUrl);
-  
-  // enrich events with detail page information
-  console.log(`Enriching ${events.length} events with detail page data...`);
-  const eventsForEnrichment = events
-    .filter((event: TIcsEvent) => event.url)
-    .sort((a: TIcsEvent, b: TIcsEvent) => a.uid.localeCompare(b.uid))
-    .map((event: TIcsEvent) => ({
-      uid: event.uid,
-      url: event.url,
-    }));
-  const enrichmentMap = await enrichEventsWithDetails(eventsForEnrichment, 5, 2000);
-  
-  // merge enriched data into events
-  events.forEach((event: TIcsEvent) => {
-    const enrichedData = enrichmentMap.get(event.uid);
-    if (enrichedData) {
-      event.detailedDescription = enrichedData.description;
-      event.imageUrl = enrichedData.imageUrl;
-      event.attachmentUrl = enrichedData.attachmentUrl;
-    }
-  });
-  
+  // Detail pages cost one request per event (several hundred per feed), so
+  // they stay off unless the operator of kirche-mv.de agreed to it.
+  if (process.env.FETCH_EVENT_DETAILS === "true") {
+    await addEventDetails(events);
+  }
+
   const mappedEvents: TIcsEventWrite[] = events.map((event: TIcsEvent) => {
     return mapKircheMvEventToIcsEvent(event, currentCategory);
   });
@@ -123,12 +120,6 @@ export default async function handler(
 
   // add timezone to calendar feed
   icsBody = icsBody.replace("METHOD:PUBLISH", "METHOD:PUBLISH\n" + VTIMEZONE);
-
-  // replace all occourences matching rexExp with the result of fixIcsDate by regexp input as parameter
-  const startEndRexExp = /(DTSTART:|DTEND:)(.*)/g;
-  icsBody = icsBody.replace(startEndRexExp, function (match, capture) {
-    return fixIcsDate(match);
-  });
 
   res.setHeader("Content-Type", "application/calendar; charset=utf8");
 

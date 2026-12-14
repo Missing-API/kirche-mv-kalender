@@ -1,6 +1,7 @@
 import axios from "axios";
 import { setupCache, buildMemoryStorage, AxiosCacheInstance } from "axios-cache-interceptor";
 import { organizerBaseUrl } from "../constants";
+import { USER_AGENT } from "./requestIdentity";
 const cheerio = require("cheerio");
 
 const ONE_DAY = 24 * 60 * 60 * 1000;
@@ -23,7 +24,9 @@ if (!globalForAxios.axiosEventPageClient) {
 
 const axiosEventPageClient = globalForAxios.axiosEventPageClient;
 
-export const getIcsUrlByCategory = async (categoryId: number): Promise<any> => {
+export const getIcsUrlByCategory = async (
+  categoryId: number
+): Promise<string> => {
   const eventPageUrl = new URL(`${organizerBaseUrl}aktuell/veranstaltungen`);
   // set category id
   eventPageUrl.searchParams.append(
@@ -57,25 +60,18 @@ export const getIcsUrlByCategory = async (categoryId: number): Promise<any> => {
   );
 
   console.debug("event page url: " + eventPageUrl.toString());
-  // query kirche-mv.de
-  try {
-    const { data } = await axiosEventPageClient.get<any>(eventPageUrl.toString());
-    const $ = cheerio.load(data);
-    const icsLink: string = $(
-      ".export_dropdown a[title='Formatierte Daten zB für einen Import in einen Kalender']"
-    ).attr("href");
+  // query kirche-mv.de, errors are handled by the caller
+  const { data } = await axiosEventPageClient.get<any>(
+    eventPageUrl.toString(),
+    { headers: { "User-Agent": USER_AGENT }, timeout: 20000 }
+  );
+  const $ = cheerio.load(data);
+  const icsLink: string | undefined = $(
+    ".export_dropdown a[title='Formatierte Daten zB für einen Import in einen Kalender']"
+  ).attr("href");
+  if (!icsLink) throw new Error("no ics export link on the event page");
 
-    const icsUrl: URL = new URL(organizerBaseUrl + icsLink);
-    console.debug("ics url: " + icsUrl.toString());
-    return icsUrl.toString();
-  } catch (error) {
-    if (axios.isAxiosError(error)) {
-      console.log("error message: ", error.message);
-      // 👇️ error: AxiosError<any, any>
-      return error.message;
-    } else {
-      console.log("unexpected error: ", error);
-      return "An unexpected error occurred";
-    }
-  }
+  const icsUrl: URL = new URL(icsLink, organizerBaseUrl);
+  console.debug("ics url: " + icsUrl.toString());
+  return icsUrl.toString();
 };

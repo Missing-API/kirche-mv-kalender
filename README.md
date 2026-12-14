@@ -73,6 +73,20 @@ Selektor:
 - GEO: entweder für Google Kalender lesbar setzen oder weglassen
 - ORGANIZER: ICS-kompatibel setzen
 
+## Kennung und Zugriff
+
+Alle Abrufe bei kirche-mv.de tragen dieselbe ehrliche Kennung, definiert in `src/kircheMvClient/requestIdentity.ts`:
+
+`SchafeVormFenster-Kirchenkalender/1.0 (+https://schafe-vorm-fenster.de)`
+
+Der Betreiber soll uns erkennen, ansprechen, freigeben oder sperren können. Die Kennung wird nicht geändert, um eine Sperre zu umgehen.
+
+Ein Feed-Abruf löst höchstens zwei Anfragen aus: Veranstaltungsseite (enthält den aktuellen Export-Link) und ICS-Export. Beim ersten Fehler bricht die Middleware mit Status 502 ab. Detailseiten (eine Anfrage je Termin) sind abgeschaltet und werden nur mit `FETCH_EVENT_DETAILS=true` geladen, wenn der Betreiber zugestimmt hat.
+
+## Uhrzeiten
+
+kirche-mv.de liefert die Zeiten in UTC (`DTSTART:20261214T140000Z` = 15:00 Uhr). Die Middleware gibt sie unverändert in UTC aus.
+
 ## Datenzugriff
 
 Der Datenzugriff auf diese Middleware erfolgt per HTTP / REST.
